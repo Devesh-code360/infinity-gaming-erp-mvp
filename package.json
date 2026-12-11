@@ -5,7 +5,8 @@
   "main": "index.js",
   "scripts": {
     "start": "node server.js",
-    "test": "node tests/smoke.test.js"
+    "test": "node tests/smoke.test.js",
+    "build:windows": "node scripts/build-windows.js"
   },
   "keywords": [],
   "author": "",
@@ -16,5 +17,8 @@
     "cors": "^2.8.6",
     "express": "^5.2.1",
     "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "pkg": "^5.8.1"
   }
 }

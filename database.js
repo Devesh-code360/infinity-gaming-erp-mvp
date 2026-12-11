@@ -1,6 +1,6 @@
 const Database = require('better-sqlite3');
 const path = require('path');
-const db = new Database(path.join(__dirname, 'gaming_center.db'));
+const db = new Database(process.env.GAMING_ZONE_DB || path.join(__dirname, 'gaming_center.db'));
 
 // Initialize Schema
 const initSchema = () => {
