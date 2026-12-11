@@ -1,0 +1,628 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Infinity Gaming Zone | Customer Portal</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/gsap/3.12.2/gsap.min.js"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    /* Hide scrollbar for Chrome, Safari, Opera, Edge, Firefox while keeping scroll enabled */
+    html, body {
+      -ms-overflow-style: none;  /* IE and Edge */
+      scrollbar-width: none;  /* Firefox */
+    }
+    html::-webkit-scrollbar, body::-webkit-scrollbar {
+      display: none; /* Chrome, Safari, Opera */
+    }
+
+    body { background: #050508; color: #f3f4f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; overflow-x: hidden; }
+    #bg-canvas { position: fixed; top: 0; left: 0; width: 100vw; height: 100vh; z-index: -1; pointer-events: none; }
+    .glass { background: rgba(12, 12, 20, 0.75); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.1); }
+    .glass-card { background: rgba(18, 18, 30, 0.65); backdrop-filter: blur(12px); border: 1px solid rgba(0, 255, 102, 0.15); }
+    .glass-card:hover { border-color: #00ff66; box-shadow: 0 0 25px rgba(0, 255, 102, 0.25); }
+    .category-selected { border-color: #00ff66 !important; background: rgba(0, 255, 102, 0.12) !important; box-shadow: 0 0 20px rgba(0, 255, 102, 0.3); }
+    .duration-selected { border-color: #00f0ff !important; background: rgba(0, 240, 255, 0.2) !important; color: #00f0ff !important; font-weight: bold; }
+    #bookingDate { cursor: pointer; position: relative; }
+    #bookingDate::-webkit-calendar-picker-indicator {
+      position: absolute;
+      inset: 0;
+      width: 100%;
+      height: 100%;
+      margin: 0;
+      padding: 0;
+      opacity: 0;
+      cursor: pointer;
+    }
+  </style>
+</head>
+<body class="min-h-screen pb-32">
+
+  <!-- 3D Canvas Background -->
+  <canvas id="bg-canvas"></canvas>
+
+  <!-- Navigation Bar -->
+  <header class="sticky top-0 z-40 glass border-b border-gray-800/80 px-6 py-4 flex justify-between items-center">
+    <div class="flex items-center gap-3">
+      <img src="/logo.jpg" alt="Infinity Gaming Logo" class="h-10 w-auto max-h-10 object-contain rounded-xl border border-green-500/30 shadow-lg shadow-green-500/30 drop-shadow-[0_0_10px_rgba(0,255,102,0.4)]" onerror="if(!this.getAttribute('data-tried')){this.setAttribute('data-tried','1');this.src='logo.jpg';}">
+      <div>
+        <h1 class="text-xl font-black tracking-widest bg-clip-text text-transparent bg-gradient-to-r from-green-400 to-cyan-400">INFINITY GAMING</h1>
+        <p class="text-[10px] text-gray-400 tracking-wider">NEXT-GEN ARENA</p>
+      </div>
+    </div>
+    
+    <div id="liveClock" class="hidden lg:block text-[11px] font-mono font-bold text-green-400 tracking-wide px-3 py-1.5 rounded-xl bg-gray-900/80 border border-gray-800 shadow-[0_0_12px_rgba(0,255,102,0.15)]"></div>
+
+    <!-- Real-Time Live Capacity Meter -->
+    <div class="hidden sm:flex items-center gap-4 bg-gray-900/80 px-4 py-2 rounded-xl border border-gray-800">
+      <span class="text-xs text-gray-400 font-semibold flex items-center gap-2">
+        <span class="w-2.5 h-2.5 rounded-full bg-green-400 animate-ping"></span> Live Capacity:
+      </span>
+      <span id="headerPcCapacity" class="text-xs font-bold text-green-400"><i class="fa-solid fa-desktop mr-1"></i> 6 PCs Free</span>
+      <span class="text-gray-600">|</span>
+      <span id="headerPs5Capacity" class="text-xs font-bold text-cyan-400"><i class="fa-solid fa-gamepad mr-1"></i> 3 PS5s Free</span>
+    </div>
+
+    <a href="/dashboard.html" class="text-xs px-3 py-1.5 rounded-lg glass text-gray-300 hover:text-white border border-gray-700 transition">
+      Staff Desk →
+    </a>
+  </header>
+
+  <main class="max-w-5xl mx-auto px-4 mt-8 space-y-10 relative z-10">
+
+    <!-- Esports / Tournament Banner -->
+    <section class="relative rounded-3xl overflow-hidden glass p-6 md:p-8 border border-green-500/30 bg-gradient-to-r from-green-950/40 via-purple-950/30 to-black">
+      <div class="flex flex-col md:flex-row justify-between items-start md:items-center gap-6">
+        <div class="space-y-2 max-w-xl">
+          <span class="px-3 py-1 rounded-full bg-green-500/20 text-green-400 text-[10px] font-extrabold uppercase border border-green-500/30 tracking-widest">
+            FEATURED EVENT
+          </span>
+          <h2 class="text-2xl md:text-3xl font-black text-white">Sunday EA FC 24 Showcase</h2>
+          <p class="text-xs text-gray-300">Oct 11 | ₹200 Entry | <span class="text-green-400 font-bold">₹3,000 Prize Pool</span></p>
+        </div>
+        <button onclick="openTournamentModal()" class="px-6 py-3 rounded-2xl bg-gradient-to-r from-green-400 to-emerald-500 text-black font-extrabold text-xs shadow-lg shadow-green-500/30 hover:scale-105 transition">
+          Self-Register Team
+        </button>
+      </div>
+    </section>
+
+    <!-- Category Selection (PC vs PS5) -->
+    <section class="space-y-4">
+      <h3 class="text-sm font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+        <i class="fa-solid fa-layer-group text-green-400"></i> 1. Select Platform
+      </h3>
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        
+        <!-- PC Category -->
+        <div id="catPC" onclick="selectCategory('PC')" class="glass-card category-selected p-6 rounded-2xl cursor-pointer transition relative overflow-hidden">
+          <div class="flex justify-between items-start">
+            <div>
+              <span class="text-[10px] font-bold text-green-400 uppercase tracking-widest">Standard Tier</span>
+              <h4 class="text-xl font-black text-white mt-1">High-FPS PC Rig</h4>
+            </div>
+            <i class="fa-solid fa-desktop text-3xl text-green-400"></i>
+          </div>
+          <p class="text-xs text-gray-400 mt-2">NVIDIA RTX Rigs, 240Hz Displays, Mechanical Keyboards.</p>
+          <div class="mt-4 flex justify-between items-center text-xs">
+            <span id="cardPcOpen" class="text-green-400 font-bold">4 Open Stations</span>
+            <span id="cardPcRate" class="text-gray-300 font-bold">₹100 / hr</span>
+          </div>
+        </div>
+
+        <!-- PS5 Category -->
+        <div id="catPS5" onclick="selectCategory('PS5')" class="glass-card p-6 rounded-2xl cursor-pointer transition relative overflow-hidden">
+          <div class="flex justify-between items-start">
+            <div>
+              <span class="text-[10px] font-bold text-cyan-400 uppercase tracking-widest">VIP Lounge</span>
+              <h4 class="text-xl font-black text-white mt-1">PS5 VIP Station</h4>
+            </div>
+            <i class="fa-solid fa-gamepad text-3xl text-cyan-400"></i>
+          </div>
+          <p class="text-xs text-gray-400 mt-2">4K 65" OLED Display, DualSense Controllers, Couch Seating.</p>
+          <div class="mt-4 flex justify-between items-center text-xs">
+            <span id="cardPs5Open" class="text-cyan-400 font-bold">2 Open Stations</span>
+            <span id="cardPs5Rate" class="text-gray-300 font-bold">₹150 / hr</span>
+          </div>
+        </div>
+
+      </div>
+    </section>
+
+    <!-- Booking Options: Single vs Group & Multi-Hour Duration -->
+    <section class="glass p-6 rounded-3xl space-y-6 border border-gray-800">
+      
+      <!-- Date & Booking Mode -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4">
+        <div>
+          <label for="bookingDate" class="block text-xs font-bold text-gray-400 uppercase mb-2 cursor-pointer">Select Date</label>
+          <input type="date" id="bookingDate" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-green-400 cursor-pointer">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-400 uppercase mb-2">Select Time Slot</label>
+          <select id="bookingTimeSlot" onchange="onBookingScheduleChange()" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-green-400">
+          </select>
+        </div>
+      </div>
+
+      <div id="bookingClosingWarning" class="hidden text-xs text-yellow-300 font-bold bg-yellow-950/40 border border-yellow-700/50 rounded-xl px-4 py-2 flex items-center gap-2">
+        <i class="fa-solid fa-triangle-exclamation text-yellow-400"></i>
+        <span id="bookingClosingWarningText"></span>
+      </div>
+
+      <!-- Duration Selector (Multi-Hour) -->
+      <div>
+        <label class="block text-xs font-bold text-gray-400 uppercase mb-2">Duration (Multi-Hour)</label>
+        <div class="grid grid-cols-2 sm:grid-cols-5 gap-3" id="durationContainer">
+          <button onclick="selectDuration(1, this)" class="duration-btn duration-selected py-3 rounded-xl glass text-xs border transition">1 Hour</button>
+          <button onclick="selectDuration(2, this)" class="duration-btn py-3 rounded-xl glass text-xs border border-transparent text-gray-300 hover:border-gray-700 transition">2 Hours</button>
+          <button onclick="selectDuration(3, this)" class="duration-btn py-3 rounded-xl glass text-xs border border-transparent text-gray-300 hover:border-gray-700 transition">3 Hours</button>
+          <button onclick="selectDuration(5, this)" class="duration-btn py-3 rounded-xl glass text-xs border border-transparent text-gray-300 hover:border-gray-700 transition">5 Hrs (Night Pass)</button>
+          <button onclick="selectDuration('custom', this)" class="duration-btn py-3 rounded-xl glass text-xs border border-transparent text-gray-300 hover:border-gray-700 transition">Custom</button>
+        </div>
+      </div>
+
+      <!-- Group Booking Toggle & Quantity -->
+      <div class="pt-4 border-t border-gray-800/80 flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
+        <div>
+          <h4 class="text-sm font-bold text-white flex items-center gap-2">
+            <i class="fa-solid fa-users text-purple-400"></i> Group Booking
+          </h4>
+          <p class="text-xs text-gray-400">Book multiple adjacent stations together for your squad.</p>
+        </div>
+        <div class="flex items-center gap-3">
+          <span class="text-xs text-gray-400">Stations:</span>
+          <div class="flex items-center gap-2 bg-gray-900 border border-gray-800 rounded-xl p-1">
+            <button onclick="adjustGroupQuantity(-1)" class="w-8 h-8 rounded-lg glass text-white font-bold text-sm hover:bg-gray-800">-</button>
+            <span id="groupQtyText" class="w-8 text-center text-xs font-bold text-green-400">1</span>
+            <button onclick="adjustGroupQuantity(1)" class="w-8 h-8 rounded-lg glass text-white font-bold text-sm hover:bg-gray-800">+</button>
+          </div>
+        </div>
+      </div>
+
+      <!-- Customer Details -->
+      <div class="grid grid-cols-1 sm:grid-cols-2 gap-4 pt-4 border-t border-gray-800/80">
+        <div>
+          <label class="block text-xs font-bold text-gray-400 uppercase mb-1">Full Name</label>
+          <input type="text" id="custName" placeholder="e.g. Devesh Gupta" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-green-400">
+        </div>
+        <div>
+          <label class="block text-xs font-bold text-gray-400 uppercase mb-1">WhatsApp Mobile Number</label>
+          <input type="tel" id="custPhone" placeholder="+91 98765 43210" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-4 py-3 text-xs text-white focus:outline-none focus:border-green-400">
+        </div>
+      </div>
+
+    </section>
+
+    <!-- Bottom Action Bar -->
+    <div class="fixed bottom-0 left-0 right-0 glass border-t border-gray-800 p-4 z-30">
+      <div class="max-w-5xl mx-auto flex justify-between items-center">
+        <div>
+          <p class="text-[10px] text-gray-400 uppercase font-bold">Total Reservation</p>
+          <p class="text-lg font-black text-white">
+            <span id="summaryText" class="text-green-400">PC Rig (1 Station, 1 Hr)</span>
+            <span id="totalPriceText" class="text-sm font-bold text-gray-300 ml-2">₹100</span>
+          </p>
+        </div>
+        <button onclick="confirmBooking()" class="px-8 py-3.5 rounded-xl bg-gradient-to-r from-green-400 to-emerald-500 text-black font-extrabold text-sm hover:opacity-90 shadow-xl shadow-green-500/25 transition">
+          Confirm & Send WhatsApp Ticket
+        </button>
+      </div>
+    </div>
+
+  </main>
+
+  <!-- Tournament Registration Modal -->
+  <div id="tourneyModal" class="hidden fixed inset-0 z-50 glass bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-gray-950 border border-gray-800 rounded-3xl w-full max-w-md p-6 space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="text-base font-bold text-white">EA FC 24 Tournament Registration</h3>
+        <button onclick="closeTournamentModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="submitTourney(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs text-gray-400 uppercase mb-1">Gamer Tag / Team Name</label>
+          <input type="text" required placeholder="e.g. CyberKnights" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 uppercase mb-1">Captain Mobile Number</label>
+          <input type="tel" required placeholder="+91 98765 43210" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-green-400 text-black font-extrabold text-xs">Lock Slot (₹200 Entry)</button>
+      </form>
+    </div>
+  </div>
+
+  <script>
+    // ----------------------------------------------------
+    // 3D Animated Background with Full-Screen Traveling Orbit
+    // ----------------------------------------------------
+    const canvas = document.getElementById('bg-canvas');
+    const scene = new THREE.Scene();
+    const camera = new THREE.PerspectiveCamera(75, window.innerWidth / window.innerHeight, 0.1, 1000);
+    const renderer = new THREE.WebGLRenderer({ canvas: canvas, alpha: true, antialias: true });
+    renderer.setSize(window.innerWidth, window.innerHeight);
+
+    // Particles Grid
+    const count = 700;
+    const geometry = new THREE.BufferGeometry();
+    const positions = new Float32Array(count * 3);
+    for(let i = 0; i < count * 3; i++) {
+      positions[i] = (Math.random() - 0.5) * 22;
+    }
+    geometry.setAttribute('position', new THREE.BufferAttribute(positions, 3));
+    const material = new THREE.PointsMaterial({ size: 0.035, color: 0x00ff66, transparent: true, opacity: 0.5 });
+    const particles = new THREE.Points(geometry, material);
+    scene.add(particles);
+
+    // Floating Torus Wireframe Ring
+    const torusGeo = new THREE.TorusGeometry(1.8, 0.45, 16, 100);
+    const torusMat = new THREE.MeshBasicMaterial({ color: 0x00f0ff, wireframe: true, transparent: true, opacity: 0.22 });
+    const torus = new THREE.Mesh(torusGeo, torusMat);
+    scene.add(torus);
+
+    camera.position.z = 6;
+
+    let clock = new THREE.Clock();
+
+    function animate() {
+      requestAnimationFrame(animate);
+      const elapsedTime = clock.getElapsedTime();
+
+      // Continuous rotation
+      particles.rotation.y += 0.0006;
+      torus.rotation.x = elapsedTime * 0.4;
+      torus.rotation.y = elapsedTime * 0.6;
+
+      // Full-Screen Traveling Orbit Path
+      torus.position.x = Math.sin(elapsedTime * 0.35) * 4.2;
+      torus.position.y = Math.cos(elapsedTime * 0.25) * 2.8;
+      torus.position.z = Math.sin(elapsedTime * 0.5) * 1.5 - 1;
+
+      // Subtle scale pulse
+      const scale = 1 + Math.sin(elapsedTime * 0.8) * 0.15;
+      torus.scale.set(scale, scale, scale);
+
+      renderer.render(scene, camera);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+
+    // ----------------------------------------------------
+    // Booking Logic & Real-Time Sync
+    // ----------------------------------------------------
+    let selectedCategory = 'PC';
+    let selectedDuration = 1;
+    let groupQuantity = 1;
+    const rates = { PC: 100, PS5: 150 };
+    let operatingHours = { open: '10:00', close: '23:00' };
+
+    function localTodayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function hhmmToMinutes(hhmm) {
+      const [h, m] = hhmm.split(':').map(Number);
+      return h * 60 + (m || 0);
+    }
+
+    function minutesTo12h(min) {
+      let h = Math.floor(min / 60);
+      const m = min % 60;
+      const ampm = h >= 12 ? 'PM' : 'AM';
+      h = h % 12;
+      if (h === 0) h = 12;
+      return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${ampm}`;
+    }
+
+    function parseTimeSlotToMinutes(timeStr) {
+      const match = String(timeStr).trim().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+      if (!match) return null;
+      let hours = parseInt(match[1], 10);
+      const minutes = parseInt(match[2], 10);
+      const meridiem = match[3].toUpperCase();
+      if (meridiem === 'PM' && hours !== 12) hours += 12;
+      if (meridiem === 'AM' && hours === 12) hours = 0;
+      return hours * 60 + minutes;
+    }
+
+    function initBookingDateMin() {
+      const dateInput = document.getElementById('bookingDate');
+      const today = localTodayISO();
+      dateInput.min = today;
+      dateInput.value = today;
+      dateInput.addEventListener('change', () => {
+        if (dateInput.value < today) {
+          alert('Past dates are not allowed. Resetting to today.');
+          dateInput.value = today;
+        }
+        refreshTimeSlots();
+        validateDurationAgainstClosing();
+      });
+      const openDatePicker = () => {
+        try {
+          if (typeof dateInput.showPicker === 'function') dateInput.showPicker();
+        } catch (e) {
+          dateInput.focus();
+        }
+      };
+      dateInput.addEventListener('click', openDatePicker);
+      dateInput.addEventListener('focus', openDatePicker);
+    }
+
+    function refreshTimeSlots() {
+      const select = document.getElementById('bookingTimeSlot');
+      const openMin = hhmmToMinutes(operatingHours.open);
+      const closeMin = hhmmToMinutes(operatingHours.close);
+      const prev = select.value;
+      select.innerHTML = '';
+
+      const dateVal = document.getElementById('bookingDate').value;
+      const isToday = dateVal === localTodayISO();
+      const nowMin = isToday ? (new Date().getHours() * 60 + new Date().getMinutes()) : 0;
+
+      for (let slot = openMin; slot < closeMin; slot += 60) {
+        if (slot < nowMin) continue;
+        const opt = document.createElement('option');
+        opt.value = minutesTo12h(slot);
+        opt.textContent = minutesTo12h(slot);
+        select.appendChild(opt);
+      }
+
+      if (select.options.length === 0) {
+        const opt = document.createElement('option');
+        opt.value = '';
+        opt.textContent = 'No slots available today';
+        opt.disabled = true;
+        opt.selected = true;
+        select.appendChild(opt);
+      } else {
+        const match = Array.from(select.options).find(o => o.value === prev);
+        select.value = match ? prev : select.options[0].value;
+      }
+    }
+
+    function getMaxDurationForSelection() {
+      const time = document.getElementById('bookingTimeSlot').value;
+      const startMin = parseTimeSlotToMinutes(time);
+      if (startMin == null) return 0;
+      const closeMin = hhmmToMinutes(operatingHours.close);
+      return Math.floor((closeMin - startMin) / 60);
+    }
+
+    function showClosingWarning(msg) {
+      const box = document.getElementById('bookingClosingWarning');
+      const text = document.getElementById('bookingClosingWarningText');
+      if (!msg) {
+        box.classList.add('hidden');
+        text.textContent = '';
+        return;
+      }
+      text.textContent = msg;
+      box.classList.remove('hidden');
+    }
+
+    function validateDurationAgainstClosing() {
+      const dur = Number(selectedDuration);
+      if (!Number.isInteger(dur) || dur <= 0) {
+        showClosingWarning('Custom duration must be a positive whole number of hours.');
+        return false;
+      }
+      const maxH = getMaxDurationForSelection();
+      if (maxH <= 0) {
+        showClosingWarning('No valid time slots remain before closing.');
+        return false;
+      }
+      if (dur > maxH) {
+        showClosingWarning(
+          `Your ${dur}-hour session would exceed closing time (${operatingHours.close}). Maximum from this slot: ${maxH} hour(s).`
+        );
+        return false;
+      }
+      showClosingWarning('');
+      return true;
+    }
+
+    function onBookingScheduleChange() {
+      validateDurationAgainstClosing();
+      updateSummary();
+    }
+
+    function sanitizeCustomDuration(raw) {
+      if (raw === null || raw === undefined) return null;
+      const str = String(raw).trim();
+      if (!/^[1-9]\d*$/.test(str)) {
+        alert('Custom duration must be a positive whole number of hours.');
+        return null;
+      }
+      const parsed = parseInt(str, 10);
+      const openMin = hhmmToMinutes(operatingHours.open);
+      const closeMin = hhmmToMinutes(operatingHours.close);
+      const maxOperating = Math.ceil((closeMin - openMin) / 60);
+      if (parsed > maxOperating) {
+        alert(`Custom duration cannot exceed ${maxOperating} hours (operating window).`);
+        return null;
+      }
+      return parsed;
+    }
+
+    initBookingDateMin();
+    refreshTimeSlots();
+    validateDurationAgainstClosing();
+
+    function updateCapacityUI(cap) {
+      if (!cap) return;
+      const headerPc = document.getElementById('headerPcCapacity');
+      const headerPs5 = document.getElementById('headerPs5Capacity');
+      const cardPc = document.getElementById('cardPcOpen');
+      const cardPs5 = document.getElementById('cardPs5Open');
+      if (headerPc) headerPc.innerHTML = `<i class="fa-solid fa-desktop mr-1"></i> ${cap.pcFree} PCs Free`;
+      if (headerPs5) headerPs5.innerHTML = `<i class="fa-solid fa-gamepad mr-1"></i> ${cap.ps5Free} PS5s Free`;
+      if (cardPc) cardPc.innerText = `${cap.pcFree} Open Stations`;
+      if (cardPs5) cardPs5.innerText = `${cap.ps5Free} Open Stations`;
+    }
+
+    function updateRatesUI(r) {
+      if (!r) return;
+      if (r.PC) { rates.PC = r.PC; const el = document.getElementById('cardPcRate'); if (el) el.innerText = `₹${r.PC} / hr`; }
+      if (r.PS5) { rates.PS5 = r.PS5; const el = document.getElementById('cardPs5Rate'); if (el) el.innerText = `₹${r.PS5} / hr`; }
+      updateSummary();
+    }
+
+    if (typeof socket !== 'undefined' && socket) {
+      socket.on('init', (data) => {
+        if (data.capacity) updateCapacityUI(data.capacity);
+        if (data.rates) updateRatesUI(data.rates);
+        if (data.operatingHours) {
+          operatingHours = data.operatingHours;
+          refreshTimeSlots();
+          validateDurationAgainstClosing();
+        }
+      });
+      socket.on('capacity:update', (cap) => updateCapacityUI(cap));
+      socket.on('rates:update', (r) => updateRatesUI(r));
+      socket.on('booking:cancelled', () => {
+        refreshTimeSlots();
+        validateDurationAgainstClosing();
+      });
+      socket.on('bookings:update', () => {
+        refreshTimeSlots();
+        validateDurationAgainstClosing();
+      });
+      socket.on('error', (err) => alert(err));
+    } else {
+      fetch('/api/operating-hours').then(r => r.json()).then((oh) => {
+        if (oh) operatingHours = oh;
+        refreshTimeSlots();
+      }).catch(() => refreshTimeSlots());
+    }
+
+    function selectCategory(cat) {
+      selectedCategory = cat;
+      document.getElementById('catPC').classList.toggle('category-selected', cat === 'PC');
+      document.getElementById('catPS5').classList.toggle('category-selected', cat === 'PS5');
+      updateSummary();
+    }
+
+    function selectDuration(dur, el) {
+      if (dur === 'custom') {
+        const raw = prompt('Enter hours (whole number):', '4');
+        if (raw === null) return;
+        const custom = sanitizeCustomDuration(raw);
+        if (custom === null) return;
+        selectedDuration = custom;
+      } else {
+        selectedDuration = dur;
+      }
+      document.querySelectorAll('.duration-btn').forEach(b => b.classList.remove('duration-selected'));
+      el.classList.add('duration-selected');
+      validateDurationAgainstClosing();
+      updateSummary();
+    }
+
+    function adjustGroupQuantity(delta) {
+      groupQuantity = Math.max(1, Math.min(6, groupQuantity + delta));
+      document.getElementById('groupQtyText').innerText = groupQuantity;
+      updateSummary();
+    }
+
+    function updateSummary() {
+      const price = rates[selectedCategory] * selectedDuration * groupQuantity;
+      document.getElementById('summaryText').innerText = `${selectedCategory} (${groupQuantity} Station${groupQuantity > 1 ? 's' : ''}, ${selectedDuration} Hr${selectedDuration > 1 ? 's' : ''})`;
+      document.getElementById('totalPriceText').innerText = `₹${price}`;
+    }
+
+    function confirmBooking() {
+      const name = document.getElementById('custName').value.trim();
+      const phone = document.getElementById('custPhone').value.trim();
+      const date = document.getElementById('bookingDate').value;
+      const time = document.getElementById('bookingTimeSlot').value;
+
+      if (!name || !phone) {
+        alert('Please enter your Name and Mobile Number!');
+        return;
+      }
+
+      const today = localTodayISO();
+      if (date < today) {
+        alert('Past dates are not allowed. Please select today or a future date.');
+        return;
+      }
+      if (!time) {
+        alert('Please select a valid time slot within operating hours.');
+        return;
+      }
+      if (!Number.isInteger(Number(selectedDuration)) || Number(selectedDuration) <= 0) {
+        alert('Please select a valid session duration.');
+        return;
+      }
+      if (!validateDurationAgainstClosing()) {
+        alert(document.getElementById('bookingClosingWarningText').textContent || 'Session duration exceeds closing time.');
+        return;
+      }
+
+      const bookingId = 'INF-' + Math.floor(100000 + Math.random() * 900000);
+      const price = rates[selectedCategory] * selectedDuration * groupQuantity;
+
+      const bookingData = {
+        bookingId: bookingId,
+        customerName: name,
+        mobile: phone,
+        platform: selectedCategory,
+        bookingDate: date,
+        timeSlot: time,
+        durationHours: Number(selectedDuration),
+        groupQuantity: Number(groupQuantity),
+        totalPrice: price,
+        status: 'Pending Arrival'
+      };
+
+      const finishSuccess = () => {
+        alert(`Booking Confirmed!\n\nBooking ID: ${bookingId}\nPlatform: ${selectedCategory}\nStations: ${groupQuantity}\nDate: ${date} at ${time}\nDuration: ${selectedDuration} Hr(s)\n\nA WhatsApp confirmation ticket has been dispatched to ${phone}.`);
+        document.getElementById('custName').value = '';
+        document.getElementById('custPhone').value = '';
+      };
+
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('booking:create', bookingData, (res) => {
+          if (res && res.ok) finishSuccess();
+          else alert((res && res.error) || 'Booking failed. Please check date, time, and duration.');
+        });
+      } else {
+        fetch('/api/bookings', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(bookingData)
+        }).then(async (res) => {
+          const data = await res.json().catch(() => ({}));
+          if (!res.ok) {
+            alert(data.error || 'Booking failed. Please check date, time, and duration.');
+            return;
+          }
+          finishSuccess();
+        });
+      }
+    }
+
+    function openTournamentModal() { document.getElementById('tourneyModal').classList.remove('hidden'); }
+    function closeTournamentModal() { document.getElementById('tourneyModal').classList.add('hidden'); }
+    function submitTourney(e) {
+      e.preventDefault();
+      alert('Tournament Registration Confirmed! Check WhatsApp for bracket details.');
+      closeTournamentModal();
+    }
+  </script>
+</body>
+</html>

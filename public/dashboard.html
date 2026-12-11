@@ -1,0 +1,1172 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>Infinity Gaming | Front Desk ERP & POS</title>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/app.js"></script>
+  <link rel="stylesheet" href="https://cdnjs.cloudflare.com/ajax/libs/font-awesome/6.4.0/css/all.min.css">
+  <style>
+    html, body { -ms-overflow-style: none; scrollbar-width: none; }
+    html::-webkit-scrollbar, body::-webkit-scrollbar { display: none; }
+    body { background: #07070d; color: #f3f4f6; font-family: 'Segoe UI', Tahoma, Geneva, Verdana, sans-serif; }
+    .glass { background: rgba(15, 15, 26, 0.85); backdrop-filter: blur(16px); border: 1px solid rgba(255, 255, 255, 0.08); }
+    
+    /* Station Status Colors */
+    .status-available { border-color: #10b981; background: rgba(16, 185, 129, 0.08); }
+    .status-active { border-color: #3b82f6; background: rgba(59, 130, 246, 0.12); }
+    .status-warning { border-color: #eab308; background: rgba(234, 179, 8, 0.15); animation: pulse-yellow 2s infinite; }
+    .status-expired { border-color: #ef4444; background: rgba(239, 68, 68, 0.2); animation: pulse-red 1s infinite; }
+
+    @keyframes pulse-yellow { 0%, 100% { border-color: #eab308; } 50% { border-color: rgba(234, 179, 8, 0.3); } }
+    @keyframes pulse-red { 0%, 100% { border-color: #ef4444; } 50% { border-color: rgba(239, 68, 68, 0.3); } }
+  </style>
+</head>
+<body class="min-h-screen flex flex-col">
+
+  <!-- Top Navigation & Global Controls -->
+  <header class="sticky top-0 z-40 glass border-b border-gray-800 px-6 py-3 flex justify-between items-center">
+    <div class="flex items-center gap-4">
+      <img src="/logo.jpg" alt="Infinity Gaming Logo" class="h-9 w-auto max-h-9 object-contain rounded-xl border border-green-500/30 shadow-lg shadow-green-500/30 drop-shadow-[0_0_10px_rgba(0,255,102,0.4)]" onerror="if(!this.getAttribute('data-tried')){this.setAttribute('data-tried','1');this.src='logo.jpg';}">
+      <div>
+        <h1 class="text-base font-black tracking-wider text-white">FRONT DESK ERP & POS</h1>
+        <p class="text-[10px] text-green-400 font-semibold">STAFF TERMINAL • LIVE</p>
+      </div>
+    </div>
+
+    <!-- View Switcher -->
+    <div class="flex items-center gap-2 bg-gray-900/90 p-1 rounded-xl border border-gray-800">
+      <button id="btnViewFloor" onclick="switchView('floor')" class="px-4 py-1.5 rounded-lg text-xs font-bold bg-green-500 text-black shadow">
+        <i class="fa-solid fa-border-all mr-1"></i> Floor Grid
+      </button>
+      <button id="btnViewCalendar" onclick="switchView('calendar')" class="px-4 py-1.5 rounded-lg text-xs font-bold text-gray-400 hover:text-white transition">
+        <i class="fa-solid fa-calendar-days mr-1"></i> Calendar Bookings
+      </button>
+    </div>
+
+    <div class="flex items-center gap-3">
+      <div id="liveClock" class="hidden md:block text-[11px] font-mono font-bold text-green-400 tracking-wide px-3 py-1.5 rounded-xl bg-gray-900/90 border border-gray-800 shadow-[0_0_12px_rgba(0,255,102,0.12)]"></div>
+      <a href="/index.html" class="text-xs px-3 py-1.5 rounded-lg glass text-gray-300 hover:text-white border border-gray-700 transition">
+        Customer Portal →
+      </a>
+    </div>
+  </header>
+
+  <!-- Main Content Layout -->
+  <main class="flex-1 max-w-7xl w-full mx-auto p-4 md:p-6 grid grid-cols-1 lg:grid-cols-3 gap-6">
+
+    <!-- Left & Middle: Floor Grid or Calendar View (2 Columns) -->
+    <section class="lg:col-span-2 space-y-6">
+
+      <!-- Floor View Header & Filters -->
+      <div id="floorControls" class="flex flex-wrap justify-between items-center gap-4">
+        <div class="flex items-center gap-2">
+          <span class="text-xs font-bold text-gray-400 uppercase">Legend:</span>
+          <span class="text-[10px] px-2 py-1 rounded bg-emerald-950 text-emerald-400 border border-emerald-800">Available</span>
+          <span class="text-[10px] px-2 py-1 rounded bg-blue-950 text-blue-400 border border-blue-800">Active</span>
+          <span class="text-[10px] px-2 py-1 rounded bg-yellow-950 text-yellow-400 border border-yellow-800">5-Min Warning</span>
+          <span class="text-[10px] px-2 py-1 rounded bg-red-950 text-red-400 border border-red-800">Expired</span>
+          <span class="text-[10px] px-2 py-1 rounded bg-gray-800 text-gray-400 border border-gray-700">Maintenance</span>
+        </div>
+        <button onclick="openWalkInModal()" class="px-4 py-2 rounded-xl bg-gradient-to-r from-green-400 to-emerald-500 text-black font-extrabold text-xs shadow-lg shadow-green-500/20 hover:scale-105 transition">
+          <i class="fa-solid fa-plus mr-1"></i> 1-Tap Walk-In Entry
+        </button>
+      </div>
+
+      <!-- Station Tiles Grid View -->
+      <div id="floorGridView" class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 gap-4">
+        <!-- Rendered dynamically via JavaScript -->
+      </div>
+
+      <!-- Schedule & Advance Bookings Calendar & Traffic View -->
+      <div id="calendarView" class="hidden glass p-6 rounded-3xl border border-gray-800 space-y-6">
+        
+        <!-- Header & Sub-Tab Bar -->
+        <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 border-b border-gray-800/80 pb-4">
+          <div>
+            <h3 class="text-sm font-bold text-white flex items-center gap-2">
+              <i class="fa-solid fa-calendar-days text-green-400"></i> Advance Reservations & Heatmap
+            </h3>
+            <p class="text-[11px] text-gray-400 mt-0.5">Manage squad tickets and track daily peak traffic density.</p>
+          </div>
+
+          <!-- Compact Toggle Switch / Sub-Tabs -->
+          <div class="flex items-center gap-1 bg-gray-900/90 p-1 rounded-xl border border-gray-800 text-xs font-bold">
+            <button id="tabMasterList" onclick="switchBookingSubTab('master')" class="px-3.5 py-1.5 rounded-lg bg-green-500 text-black shadow transition">
+              <i class="fa-solid fa-list-check mr-1.5"></i> All Reservations (Master List)
+            </button>
+            <button id="tabCalendarTraffic" onclick="switchBookingSubTab('calendar')" class="px-3.5 py-1.5 rounded-lg text-gray-400 hover:text-white transition">
+              <i class="fa-solid fa-fire text-orange-400 mr-1.5"></i> Calendar & Traffic View
+            </button>
+          </div>
+        </div>
+
+        <!-- Sub-View 1: Master List View (Searchable Global Table) -->
+        <div id="subViewMaster" class="space-y-4">
+          <div class="flex flex-col sm:flex-row justify-between items-stretch sm:items-center gap-3">
+            <div class="relative flex-1">
+              <i class="fa-solid fa-magnifying-glass absolute left-3 top-3 text-xs text-gray-500"></i>
+              <input type="text" id="bookingSearchInput" oninput="renderAdvanceBookings()" placeholder="Search by Booking ID, Customer Name or Mobile..." class="w-full bg-gray-900 border border-gray-800 rounded-xl pl-9 pr-4 py-2 text-xs text-white focus:outline-none focus:border-green-400">
+            </div>
+            <select id="bookingFilterStatus" onchange="renderAdvanceBookings()" class="bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-green-400">
+              <option value="ALL">All Statuses</option>
+              <option value="Pending Arrival">Pending Arrival</option>
+              <option value="Confirmed">Confirmed</option>
+              <option value="Checked In">Checked In</option>
+            </select>
+          </div>
+
+          <div class="overflow-x-auto rounded-2xl border border-gray-800">
+            <table class="w-full text-left text-xs text-gray-300">
+              <thead class="bg-gray-900/90 text-gray-400 uppercase border-b border-gray-800">
+                <tr>
+                  <th class="p-3">Booking ID</th>
+                  <th class="p-3">Customer</th>
+                  <th class="p-3">Platform</th>
+                  <th class="p-3">Date & Time</th>
+                  <th class="p-3">Duration</th>
+                  <th class="p-3">Status</th>
+                </tr>
+              </thead>
+              <tbody id="advanceBookingTable" class="divide-y divide-gray-800/60">
+                <!-- Rendered dynamically -->
+              </tbody>
+            </table>
+          </div>
+        </div>
+
+        <!-- Sub-View 2: Interactive Calendar & Traffic View (Hidden by default) -->
+        <div id="subViewCalendar" class="hidden space-y-6">
+          
+          <!-- Traffic Heatmap Legend & Date Control -->
+          <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4 bg-gray-900/60 p-4 rounded-2xl border border-gray-800">
+            <div class="flex items-center gap-3 flex-wrap text-xs">
+              <span class="font-bold text-gray-400 uppercase text-[10px]">Traffic Heatmap:</span>
+              <span class="px-2.5 py-1 rounded-lg bg-emerald-950 text-emerald-400 border border-emerald-800/80 font-semibold text-[11px] flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-emerald-400"></span> Low (1–3)
+              </span>
+              <span class="px-2.5 py-1 rounded-lg bg-yellow-950 text-yellow-400 border border-yellow-800/80 font-semibold text-[11px] flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-yellow-400"></span> Medium (4–7)
+              </span>
+              <span class="px-2.5 py-1 rounded-lg bg-red-950 text-red-400 border border-red-800/80 font-semibold text-[11px] flex items-center gap-1.5">
+                <span class="w-2 h-2 rounded-full bg-red-400 animate-ping"></span> High (8+)
+              </span>
+            </div>
+
+            <!-- Month Navigator -->
+            <div class="flex items-center gap-2">
+              <button onclick="navigateMonth(-1)" class="p-2 rounded-xl bg-gray-900 border border-gray-800 text-gray-300 hover:text-white transition"><i class="fa-solid fa-chevron-left text-xs"></i></button>
+              <span id="calendarMonthLabel" class="text-xs font-bold text-white font-mono min-w-[120px] text-center">October 2026</span>
+              <button onclick="navigateMonth(1)" class="p-2 rounded-xl bg-gray-900 border border-gray-800 text-gray-300 hover:text-white transition"><i class="fa-solid fa-chevron-right text-xs"></i></button>
+            </div>
+          </div>
+
+          <!-- Interactive Calendar Grid -->
+          <div>
+            <div class="grid grid-cols-7 gap-2 text-center text-[10px] font-bold text-gray-400 uppercase mb-2">
+              <div>Sun</div><div>Mon</div><div>Tue</div><div>Wed</div><div>Thu</div><div>Fri</div><div>Sat</div>
+            </div>
+            <div id="calendarGrid" class="grid grid-cols-7 gap-2">
+              <!-- Rendered dynamically -->
+            </div>
+          </div>
+
+          <!-- Selected Date Roster & Traffic Summary Card -->
+          <div class="glass p-5 rounded-2xl border border-gray-800 space-y-4">
+            <div class="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-3 border-b border-gray-800 pb-3">
+              <div>
+                <span class="text-[10px] font-bold text-green-400 uppercase tracking-wider">SELECTED DATE ROSTER</span>
+                <h4 id="selectedDateLabel" class="text-base font-black text-white">October 2, 2026</h4>
+              </div>
+
+              <!-- Traffic & Peak Slot Badges -->
+              <div class="flex items-center gap-2 flex-wrap">
+                <span id="badgeTotalPlayers" class="px-3 py-1 rounded-xl bg-gray-900 border border-gray-800 text-xs text-gray-300 font-semibold">
+                  <i class="fa-solid fa-users text-cyan-400 mr-1.5"></i> Expected: <strong class="text-white">0 Players</strong>
+                </span>
+                <span id="badgePeakSlot" class="px-3 py-1 rounded-xl bg-gray-900 border border-gray-800 text-xs text-gray-300 font-semibold">
+                  <i class="fa-solid fa-fire text-orange-400 mr-1.5"></i> Peak Slot: <strong class="text-orange-300">None</strong>
+                </span>
+              </div>
+            </div>
+
+            <!-- Date-Filtered Roster Table -->
+            <div class="overflow-x-auto rounded-xl border border-gray-800">
+              <table class="w-full text-left text-xs text-gray-300">
+                <thead class="bg-gray-900/90 text-gray-400 uppercase border-b border-gray-800">
+                  <tr>
+                    <th class="p-2.5">Booking ID</th>
+                    <th class="p-2.5">Customer Name</th>
+                    <th class="p-2.5">Platform</th>
+                    <th class="p-2.5">Time Slot</th>
+                    <th class="p-2.5">Duration</th>
+                    <th class="p-2.5">Status & Action</th>
+                  </tr>
+                </thead>
+                <tbody id="dateFilteredRosterTable" class="divide-y divide-gray-800/60">
+                  <!-- Rendered dynamically -->
+                </tbody>
+              </table>
+            </div>
+          </div>
+
+        </div>
+
+      </div>
+
+      <!-- Admin Control Panel -->
+      <section class="glass p-6 rounded-3xl border border-gray-800 space-y-4">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-gear text-green-400"></i> Owner Control Panel
+        </h3>
+        <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+          <div class="space-y-2">
+            <label class="text-xs text-gray-400 uppercase">Update Hourly Rates</label>
+            <div class="flex gap-2">
+              <input type="number" id="newRatePC" placeholder="PC Rate" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+              <button onclick="updateHourlyRate('PC')" class="bg-green-500 text-black font-bold px-3 py-2 rounded-xl text-xs">Set PC</button>
+            </div>
+            <div class="flex gap-2">
+              <input type="number" id="newRatePS5" placeholder="PS5 Rate" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+              <button onclick="updateHourlyRate('PS5')" class="bg-green-500 text-black font-bold px-3 py-2 rounded-xl text-xs">Set PS5</button>
+            </div>
+          </div>
+          <div class="space-y-2">
+            <label class="text-xs text-gray-400 uppercase">Add Station</label>
+            <div class="flex gap-2">
+              <select id="newStationType" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+                <option value="PC">PC</option>
+                <option value="PS5">PS5</option>
+              </select>
+              <input type="text" id="newStationName" placeholder="Name" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+              <button onclick="addNewStation()" class="bg-green-500 text-black font-bold px-3 py-2 rounded-xl text-xs">Add</button>
+            </div>
+            <button onclick="toggleMaintenance()" class="w-full bg-yellow-600 text-white font-bold px-3 py-2 rounded-xl text-xs">Toggle Maintenance (Selected Station)</button>
+          </div>
+        </div>
+        <div class="pt-3 border-t border-gray-800/80 space-y-1">
+          <div class="flex justify-between items-center text-xs">
+            <span class="text-gray-400">Today's Total Sales:</span>
+            <span id="ownerTodayRevenue" class="font-bold text-cyan-400">₹0</span>
+          </div>
+          <div class="flex justify-between items-center text-xs">
+            <span class="text-gray-400">Monthly Aggregate:</span>
+            <span id="ownerMonthlyRevenue" class="font-bold text-green-400">₹0</span>
+          </div>
+        </div>
+      </section>
+
+    </section>
+
+    <!-- Right Side: Station Management Panel & POS Snack Billing -->
+    <section class="space-y-6">
+      
+      <!-- Financial Analytics -->
+      <div class="glass p-5 rounded-3xl border border-gray-800 space-y-4">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+          <i class="fa-solid fa-chart-line text-green-400"></i> Live Revenue Metrics
+        </h4>
+        <div class="flex justify-between items-center text-xs">
+          <span class="text-gray-400">Total Active Income:</span>
+          <span id="activeIncome" class="font-bold text-green-400">₹0</span>
+        </div>
+        <div class="flex justify-between items-center text-xs">
+          <span class="text-gray-400">Total POS Revenue:</span>
+          <span id="posRevenue" class="font-bold text-green-400">₹0</span>
+        </div>
+        <div class="flex justify-between items-center text-xs pt-2 border-t border-gray-800/80">
+          <span class="text-gray-400">Monthly Revenue:</span>
+          <span id="monthlyRevenue" class="font-bold text-green-400">₹0</span>
+        </div>
+      </div>
+
+      <!-- Selected Station Control Card -->
+      <div class="glass p-5 rounded-3xl border border-gray-800 space-y-4">
+        <div class="flex justify-between items-start">
+          <div>
+            <span id="controlStationType" class="text-[10px] font-bold uppercase text-green-400">PC RIG</span>
+            <h3 id="controlStationTitle" class="text-xl font-black text-white">Select a Station</h3>
+          </div>
+          <span id="controlStationBadge" class="text-[10px] font-bold px-2.5 py-1 rounded-full bg-gray-800 text-gray-400 border border-gray-700">
+            IDLE
+          </span>
+        </div>
+
+        <div id="controlActiveDetails" class="space-y-3 pt-2 border-t border-gray-800/80">
+          <div class="flex justify-between text-xs">
+            <span class="text-gray-400">Customer:</span>
+            <span id="controlCustName" class="font-bold text-white">—</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-gray-400">Time Remaining:</span>
+            <span id="controlTimeRemaining" class="font-black text-green-400 font-mono text-sm">00:00:00</span>
+          </div>
+          <div class="flex justify-between text-xs">
+            <span class="text-gray-400">Session Rate:</span>
+            <span id="controlSessionRate" class="font-bold text-white">₹0</span>
+          </div>
+
+          <!-- Quick Actions -->
+          <div class="grid grid-cols-2 gap-2 pt-2">
+            <button onclick="extendSession()" id="btnExtend" disabled class="py-2.5 rounded-xl bg-blue-600/30 text-blue-400 border border-blue-500/40 font-bold text-xs hover:bg-blue-600/50 disabled:opacity-40 transition">
+              +1 Hr Extension
+            </button>
+            <button onclick="cancelSession()" id="btnCancel" disabled class="py-2.5 rounded-xl bg-red-600/30 text-red-400 border border-red-500/40 font-bold text-xs hover:bg-red-600/50 disabled:opacity-40 transition">
+              Cancel Session
+            </button>
+          </div>
+          <button onclick="completeSession()" id="btnComplete" disabled class="w-full py-2.5 rounded-xl bg-gradient-to-r from-green-400 to-emerald-500 text-black font-extrabold text-xs shadow-lg shadow-green-500/20 disabled:opacity-40 transition">
+            Complete & Clear Station
+          </button>
+        </div>
+      </div>
+
+      <!-- Point-of-Sale (POS) Snack & Beverage Billing -->
+      <div class="glass p-5 rounded-3xl border border-gray-800 space-y-4">
+        <h4 class="text-xs font-bold uppercase tracking-wider text-gray-400 flex items-center gap-2">
+          <i class="fa-solid fa-utensils text-green-400"></i> Tab-Linked POS Snacks
+        </h4>
+
+        <!-- Add Items to Tab -->
+        <div class="grid grid-cols-2 gap-2">
+          <button onclick="addSnackToTab('Cold Drink', 40)" class="p-2.5 rounded-xl bg-gray-900 border border-gray-800 text-left hover:border-green-400 transition">
+            <p class="text-xs font-bold text-white">Cold Drink</p>
+            <p class="text-[10px] text-green-400 font-semibold">₹40</p>
+          </button>
+          <button onclick="addSnackToTab('Instant Noodles', 60)" class="p-2.5 rounded-xl bg-gray-900 border border-gray-800 text-left hover:border-green-400 transition">
+            <p class="text-xs font-bold text-white">Noodles</p>
+            <p class="text-[10px] text-green-400 font-semibold">₹60</p>
+          </button>
+          <button onclick="addSnackToTab('Energy Drink', 110)" class="p-2.5 rounded-xl bg-gray-900 border border-gray-800 text-left hover:border-green-400 transition">
+            <p class="text-xs font-bold text-white">Energy Drink</p>
+            <p class="text-[10px] text-green-400 font-semibold">₹110</p>
+          </button>
+          <button onclick="addSnackToTab('Potato Chips', 30)" class="p-2.5 rounded-xl bg-gray-900 border border-gray-800 text-left hover:border-green-400 transition">
+            <p class="text-xs font-bold text-white">Chips</p>
+            <p class="text-[10px] text-green-400 font-semibold">₹30</p>
+          </button>
+        </div>
+
+        <!-- Attached Tab Items Summary -->
+        <div class="pt-2 border-t border-gray-800 space-y-2">
+          <p class="text-[10px] font-bold text-gray-400 uppercase">Current Station Tab Items</p>
+          <div id="tabItemList" class="space-y-1 text-xs max-h-28 overflow-y-auto pr-1">
+            <p class="text-gray-500 italic text-[11px]">No snacks attached to session tab.</p>
+          </div>
+          <div class="flex justify-between items-center pt-2 font-bold text-xs text-white border-t border-gray-800">
+            <span>Total Station Bill:</span>
+            <span id="tabTotalAmount" class="text-green-400 font-black">₹0</span>
+          </div>
+        </div>
+      </div>
+
+    </section>
+
+  </main>
+
+  <!-- Walk-In & Group Booking Modal -->
+  <div id="walkInModal" class="hidden fixed inset-0 z-50 glass bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-gray-950 border border-gray-800 rounded-3xl w-full max-w-md p-6 space-y-4">
+      <div class="flex justify-between items-center">
+        <h3 class="text-sm font-bold text-white">1-Tap Walk-In / Group Entry</h3>
+        <button onclick="closeWalkInModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      <form onsubmit="submitWalkIn(event)" class="space-y-3">
+        <div>
+          <label class="block text-xs text-gray-400 uppercase mb-1">Customer Name</label>
+          <input type="text" id="walkInName" required placeholder="e.g. Rahul Sharma" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+        </div>
+        <div class="grid grid-cols-2 gap-3">
+          <div>
+            <label class="block text-xs text-gray-400 uppercase mb-1">Platform</label>
+            <select id="walkInPlatform" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="PC">PC Rig (₹100/hr)</option>
+              <option value="PS5">PS5 Lounge (₹150/hr)</option>
+            </select>
+          </div>
+          <div>
+            <label class="block text-xs text-gray-400 uppercase mb-1">Duration</label>
+            <select id="walkInDuration" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+              <option value="1">1 Hour</option>
+              <option value="2">2 Hours</option>
+              <option value="3">3 Hours</option>
+              <option value="5">5 Hours (Night)</option>
+            </select>
+          </div>
+        </div>
+        <div>
+          <label class="block text-xs text-gray-400 uppercase mb-1">Group Stations (Adjacent)</label>
+          <input type="number" id="walkInGroupQty" min="1" max="4" value="1" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white">
+        </div>
+        <button type="submit" class="w-full py-3 rounded-xl bg-green-400 text-black font-extrabold text-xs shadow-lg shadow-green-500/20">
+          Auto-Assign & Start Timer
+        </button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Cancel Booking Confirmation Modal -->
+  <div id="cancelBookingModal" class="hidden fixed inset-0 z-50 glass bg-black/80 flex items-center justify-center p-4">
+    <div class="bg-gray-950 border border-gray-800 rounded-3xl w-full max-w-md p-6 space-y-4 shadow-2xl">
+      <div class="flex justify-between items-center">
+        <h3 class="text-sm font-bold text-white flex items-center gap-2">
+          <i class="fa-solid fa-triangle-exclamation text-red-400"></i> Cancel Reservation
+        </h3>
+        <button onclick="closeCancelBookingModal()" class="text-gray-400 hover:text-white"><i class="fa-solid fa-xmark"></i></button>
+      </div>
+      
+      <p class="text-xs text-gray-300">Are you sure you want to cancel the booking for <strong id="cancelModalCustName" class="text-white">Customer</strong> (<span id="cancelModalBookingId" class="text-green-400 font-mono">INF-00000</span>)?</p>
+      
+      <div>
+        <label class="block text-xs text-gray-400 uppercase mb-1">Cancellation Reason</label>
+        <select id="cancelReasonSelect" class="w-full bg-gray-900 border border-gray-800 rounded-xl px-3 py-2 text-xs text-white focus:outline-none focus:border-red-400">
+          <option value="Customer Called / Requested">Customer Called / Requested</option>
+          <option value="No-Show">Customer No-Show</option>
+          <option value="Duplicate Booking">Duplicate Booking</option>
+          <option value="Staff Manual Cancellation">Staff Manual Cancellation</option>
+        </select>
+      </div>
+
+      <div class="flex gap-2 pt-2">
+        <button onclick="closeCancelBookingModal()" class="flex-1 py-2.5 rounded-xl bg-gray-900 text-gray-300 font-bold text-xs border border-gray-800 hover:bg-gray-800 transition">Keep Booking</button>
+        <button onclick="confirmCancelBooking()" class="flex-1 py-2.5 rounded-xl bg-red-600 hover:bg-red-500 text-white font-extrabold text-xs shadow-lg shadow-red-600/30 transition">Confirm Cancellation</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Notification Toast Container -->
+  <div id="toastContainer" class="fixed bottom-6 right-6 z-50 space-y-2 pointer-events-none"></div>
+
+  <script>
+    // ----------------------------------------------------
+    // State & Real-Time Socket.io Connection Setup
+    // ----------------------------------------------------
+    const defaultAdminSettings = {
+      rates: { PC: 100, PS5: 150 },
+      packages: [],
+      operatingHours: { open: "10:00", close: "23:00" },
+      tournaments: []
+    };
+
+    let adminSettings = defaultAdminSettings;
+    const rates = adminSettings.rates;
+    let selectedStationId = null;
+    let stations = [];
+    let advanceBookings = [];
+
+    // Audio Alert Engine (Soft Desk Chime using Web Audio API)
+    function playDeskChime() {
+      try {
+        const audioCtx = new (window.AudioContext || window.webkitAudioContext)();
+        const osc = audioCtx.createOscillator();
+        const gain = audioCtx.createGain();
+        osc.type = 'sine';
+        osc.frequency.setValueAtTime(587.33, audioCtx.currentTime); // D5
+        osc.frequency.exponentialRampToValueAtTime(880, audioCtx.currentTime + 0.3); // A5
+        gain.gain.setValueAtTime(0.2, audioCtx.currentTime);
+        gain.gain.exponentialRampToValueAtTime(0.001, audioCtx.currentTime + 0.6);
+        osc.connect(gain);
+        gain.connect(audioCtx.destination);
+        osc.start();
+        osc.stop(audioCtx.currentTime + 0.6);
+      } catch (e) { console.log('Audio chime disabled'); }
+    }
+
+    function formatINR(amount) {
+      return '₹' + Math.round(Number(amount) || 0).toLocaleString('en-IN');
+    }
+
+    function updateRevenueAnalyticsUI(revenue) {
+      if (!revenue) return;
+      const monthly = document.getElementById('monthlyRevenue');
+      const ownerToday = document.getElementById('ownerTodayRevenue');
+      const ownerMonthly = document.getElementById('ownerMonthlyRevenue');
+      if (monthly) monthly.innerText = formatINR(revenue.monthlyTotal);
+      if (ownerToday) ownerToday.innerText = formatINR(revenue.todayTotal);
+      if (ownerMonthly) ownerMonthly.innerText = formatINR(revenue.monthlyTotal);
+    }
+
+    if (typeof socket !== 'undefined' && socket) {
+      socket.on('init', (data) => {
+        if (data.stations) stations = data.stations;
+        if (data.bookings) advanceBookings = data.bookings;
+        if (data.rates) Object.assign(rates, data.rates);
+        if (data.revenue) updateRevenueAnalyticsUI(data.revenue);
+        renderFloorGrid();
+        if (!document.getElementById('calendarView').classList.contains('hidden')) {
+          renderAdvanceBookings();
+        }
+      });
+
+      socket.on('revenue:update', (revenue) => {
+        updateRevenueAnalyticsUI(revenue);
+      });
+
+      socket.on('stations:update', (newStations) => {
+        stations = newStations;
+        renderFloorGrid();
+      });
+
+      socket.on('bookings:update', (newBookings) => {
+        advanceBookings = newBookings;
+        renderAdvanceBookings();
+        renderCalendarGrid();
+      });
+
+      socket.on('traffic:update', () => {
+        if (!document.getElementById('calendarView').classList.contains('hidden')) {
+          renderCalendarGrid();
+        }
+      });
+
+      socket.on('booking:new', (booking) => {
+        showNotification(`NEW BOOKING: ${booking.customer_name || booking.customerName} (${booking.booking_id || booking.bookingId})`);
+        playDeskChime();
+        renderAdvanceBookings();
+        renderCalendarGrid();
+      });
+
+      socket.on('booking:cancelled', (data) => {
+        showNotification(`CANCELLED: ${data.customerName || 'Booking'} (${data.bookingId}) - ${data.reason || 'Cancelled'}`);
+        playDeskChime();
+        renderAdvanceBookings();
+        renderCalendarGrid();
+      });
+
+      socket.on('rates:update', (newRates) => {
+        Object.assign(rates, newRates);
+        showNotification(`Hourly rates updated: PC ₹${rates.PC}, PS5 ₹${rates.PS5}`);
+        renderFloorGrid();
+      });
+
+      socket.on('station:expired', (data) => {
+        playDeskChime();
+        showNotification(`ALERT: ${data.name} session timer expired!`);
+      });
+
+      socket.on('checkin:success', (data) => {
+        playDeskChime();
+        showNotification(`Checked In: ${data.customerName || 'Customer'} assigned to ${data.assigned ? data.assigned.join(', ') : 'station'}`);
+      });
+
+      socket.on('walkin:success', (data) => {
+        playDeskChime();
+        showNotification(`Walk-In Started: Assigned ${data.assigned ? data.assigned.join(', ') : 'station'}`);
+      });
+
+      socket.on('error', (err) => {
+        alert(err);
+      });
+    }
+
+    // ----------------------------------------------------
+    // Cancellation Modal & Logic
+    // ----------------------------------------------------
+    let pendingCancelBookingId = null;
+
+    function openCancelBookingModal(bookingId, custName) {
+      pendingCancelBookingId = bookingId;
+      const elId = document.getElementById('cancelModalBookingId');
+      const elName = document.getElementById('cancelModalCustName');
+      const elModal = document.getElementById('cancelBookingModal');
+      if (elId) elId.textContent = bookingId;
+      if (elName) elName.textContent = custName;
+      if (elModal) elModal.classList.remove('hidden');
+    }
+
+    function closeCancelBookingModal() {
+      pendingCancelBookingId = null;
+      const elModal = document.getElementById('cancelBookingModal');
+      if (elModal) elModal.classList.add('hidden');
+    }
+
+    function confirmCancelBooking() {
+      if (!pendingCancelBookingId) return;
+      const reasonSelect = document.getElementById('cancelReasonSelect');
+      const reason = reasonSelect ? reasonSelect.value : 'Cancelled';
+      const bId = pendingCancelBookingId;
+
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('booking:cancel', { bookingId: bId, reason }, (res) => {
+          if (res && res.ok) {
+            showNotification(`Booking ${bId} Cancelled`);
+          } else {
+            alert((res && res.error) || 'Failed to cancel booking');
+          }
+        });
+      } else {
+        fetch(`/api/bookings/${bId}/cancel`, {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ reason })
+        }).then(r => r.json()).then(res => {
+          if (res.error) alert(res.error);
+          else showNotification(`Booking ${bId} Cancelled`);
+        });
+      }
+
+      closeCancelBookingModal();
+    }
+
+    // ----------------------------------------------------
+    // Sub-Tab & Calendar Heatmap State
+    // ----------------------------------------------------
+    let activeBookingSubTab = 'master';
+    let calendarYear = new Date().getFullYear();
+    let calendarMonth = new Date().getMonth(); // 0-indexed
+    let selectedCalendarDateISO = localTodayISO();
+
+    function localTodayISO() {
+      const d = new Date();
+      const y = d.getFullYear();
+      const m = String(d.getMonth() + 1).padStart(2, '0');
+      const day = String(d.getDate()).padStart(2, '0');
+      return `${y}-${m}-${day}`;
+    }
+
+    function switchBookingSubTab(subTab) {
+      activeBookingSubTab = subTab;
+      const isMaster = subTab === 'master';
+      const elMasterView = document.getElementById('subViewMaster');
+      const elCalendarView = document.getElementById('subViewCalendar');
+      const btnMaster = document.getElementById('tabMasterList');
+      const btnCalendar = document.getElementById('tabCalendarTraffic');
+
+      if (elMasterView) elMasterView.classList.toggle('hidden', !isMaster);
+      if (elCalendarView) elCalendarView.classList.toggle('hidden', isMaster);
+
+      if (btnMaster) {
+        btnMaster.className = `px-3.5 py-1.5 rounded-lg text-xs font-bold ${isMaster ? 'bg-green-500 text-black shadow' : 'text-gray-400 hover:text-white transition'}`;
+      }
+      if (btnCalendar) {
+        btnCalendar.className = `px-3.5 py-1.5 rounded-lg text-xs font-bold ${!isMaster ? 'bg-green-500 text-black shadow' : 'text-gray-400 hover:text-white transition'}`;
+      }
+
+      if (!isMaster) {
+        renderCalendarGrid();
+      } else {
+        renderAdvanceBookings();
+      }
+    }
+
+    function navigateMonth(delta) {
+      calendarMonth += delta;
+      if (calendarMonth > 11) {
+        calendarMonth = 0;
+        calendarYear += 1;
+      } else if (calendarMonth < 0) {
+        calendarMonth = 11;
+        calendarYear -= 1;
+      }
+      renderCalendarGrid();
+    }
+
+    function renderCalendarGrid() {
+      const grid = document.getElementById('calendarGrid');
+      const label = document.getElementById('calendarMonthLabel');
+      if (!grid || !label) return;
+
+      const monthNames = ['January', 'February', 'March', 'April', 'May', 'June', 'July', 'August', 'September', 'October', 'November', 'December'];
+      label.textContent = `${monthNames[calendarMonth]} ${calendarYear}`;
+
+      grid.innerHTML = '';
+
+      const firstDayIndex = new Date(calendarYear, calendarMonth, 1).getDay();
+      const totalDaysInMonth = new Date(calendarYear, calendarMonth + 1, 0).getDate();
+
+      for (let i = 0; i < firstDayIndex; i++) {
+        const emptyCell = document.createElement('div');
+        emptyCell.className = 'h-20 rounded-2xl bg-gray-900/30 border border-gray-800/40 opacity-30';
+        grid.appendChild(emptyCell);
+      }
+
+      const todayISO = localTodayISO();
+
+      for (let day = 1; day <= totalDaysInMonth; day++) {
+        const mStr = String(calendarMonth + 1).padStart(2, '0');
+        const dStr = String(day).padStart(2, '0');
+        const dateISO = `${calendarYear}-${mStr}-${dStr}`;
+
+        const dayBookings = advanceBookings.filter(b => b.booking_date === dateISO);
+        const bookingCount = dayBookings.length;
+        const isSelected = dateISO === selectedCalendarDateISO;
+        const isToday = dateISO === todayISO;
+
+        let trafficBadgeHtml = '';
+        let trafficBorderClass = 'border-gray-800/80 bg-gray-900/50 hover:border-gray-700';
+
+        if (bookingCount >= 8) {
+          trafficBorderClass = 'border-red-600/80 bg-red-950/40 hover:border-red-500';
+          trafficBadgeHtml = `<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-red-950 text-red-400 border border-red-800 animate-pulse">${bookingCount} HIGH</span>`;
+        } else if (bookingCount >= 4) {
+          trafficBorderClass = 'border-yellow-600/80 bg-yellow-950/30 hover:border-yellow-500';
+          trafficBadgeHtml = `<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-yellow-950 text-yellow-400 border border-yellow-800">${bookingCount} MED</span>`;
+        } else if (bookingCount >= 1) {
+          trafficBorderClass = 'border-emerald-600/80 bg-emerald-950/30 hover:border-emerald-500';
+          trafficBadgeHtml = `<span class="px-1.5 py-0.5 rounded text-[9px] font-black bg-emerald-950 text-emerald-400 border border-emerald-800">${bookingCount} LOW</span>`;
+        }
+
+        const tile = document.createElement('div');
+        tile.className = `h-20 p-2.5 rounded-2xl border transition cursor-pointer flex flex-col justify-between ${trafficBorderClass} ${isSelected ? 'ring-2 ring-green-400 bg-gray-800/90 scale-[1.02]' : ''}`;
+        tile.onclick = () => {
+          selectedCalendarDateISO = dateISO;
+          renderCalendarGrid();
+        };
+
+        tile.innerHTML = `
+          <div class="flex justify-between items-start">
+            <span class="text-xs font-black ${isToday ? 'text-green-400 underline decoration-2 ring-1 ring-green-400/50 px-1 rounded' : 'text-white'}">${day}</span>
+            ${trafficBadgeHtml}
+          </div>
+          <p class="text-[10px] text-gray-400 truncate">${bookingCount > 0 ? `${bookingCount} ticket${bookingCount > 1 ? 's' : ''}` : ''}</p>
+        `;
+
+        grid.appendChild(tile);
+      }
+
+      renderDateFilteredRoster();
+    }
+
+    function renderDateFilteredRoster() {
+      const tbody = document.getElementById('dateFilteredRosterTable');
+      const label = document.getElementById('selectedDateLabel');
+      const badgePlayers = document.getElementById('badgeTotalPlayers');
+      const badgePeak = document.getElementById('badgePeakSlot');
+      if (!tbody) return;
+
+      if (label && selectedCalendarDateISO) {
+        const parts = selectedCalendarDateISO.split('-');
+        const dObj = new Date(parts[0], parts[1] - 1, parts[2]);
+        const months = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];
+        label.textContent = `${dObj.getDate()} ${months[dObj.getMonth()]} ${dObj.getFullYear()}`;
+      }
+
+      const dayBookings = advanceBookings.filter(b => b.booking_date === selectedCalendarDateISO);
+      
+      let totalPlayers = 0;
+      const slotCounts = {};
+      dayBookings.forEach(b => {
+        totalPlayers += Number(b.group_quantity || b.groupQuantity || 1);
+        const slot = b.time_slot || b.timeSlot || 'Unknown';
+        slotCounts[slot] = (slotCounts[slot] || 0) + 1;
+      });
+
+      let peakSlotStr = 'None';
+      let maxSlotCount = 0;
+      for (const [slot, count] of Object.entries(slotCounts)) {
+        if (count > maxSlotCount) {
+          maxSlotCount = count;
+          peakSlotStr = `${slot} (${count} Squad${count > 1 ? 's' : ''})`;
+        }
+      }
+
+      if (badgePlayers) badgePlayers.innerHTML = `<i class="fa-solid fa-users text-cyan-400 mr-1.5"></i> Expected: <strong class="text-white">${totalPlayers} Player${totalPlayers !== 1 ? 's' : ''}</strong>`;
+      if (badgePeak) badgePeak.innerHTML = `<i class="fa-solid fa-fire text-orange-400 mr-1.5"></i> Peak Slot: <strong class="text-orange-300">${peakSlotStr}</strong>`;
+
+      tbody.innerHTML = '';
+
+      if (dayBookings.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-gray-500 italic">No advance reservations scheduled for ${label.textContent}.</td></tr>`;
+        return;
+      }
+
+      dayBookings.forEach(b => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-gray-900/50 transition';
+
+        const bId = b.booking_id || b.id;
+        const bName = b.customer_name || b.name;
+        const bPhone = b.mobile ? ` (${b.mobile})` : '';
+        const bPlatform = b.platform || b.station_type;
+        const bGroup = b.group_quantity && b.group_quantity > 1 ? ` (x${b.group_quantity})` : '';
+        const bSlot = b.time_slot || b.timeSlot || 'TBD';
+        const bDuration = b.duration_hours ? `${b.duration_hours} Hour(s)` : (b.duration || '');
+        const bStatus = b.status || 'Pending Arrival';
+
+        const bNameEscaped = String(bName).replace(/'/g, "\\'");
+        let actionBtn = '';
+        if (bStatus === 'Pending Arrival' || bStatus === 'Confirmed' || bStatus === 'Upcoming' || bStatus === 'Locked') {
+          actionBtn = `
+            <button onclick="checkInBooking('${bId}')" class="ml-2 px-2.5 py-1 rounded-xl bg-gradient-to-r from-green-400 to-emerald-500 text-black font-extrabold text-[11px] shadow hover:scale-105 transition"><i class="fa-solid fa-check mr-1"></i> Confirm & Assign</button>
+            <button onclick="openCancelBookingModal('${bId}', '${bNameEscaped}')" class="ml-1.5 px-2 py-1 rounded-xl bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 font-bold text-[11px] shadow transition"><i class="fa-solid fa-xmark mr-1"></i> Cancel</button>
+          `;
+        }
+
+        let statusBadgeClass = 'bg-purple-950 text-purple-300 border-purple-800';
+        if (bStatus === 'Pending Arrival') statusBadgeClass = 'bg-yellow-950 text-yellow-300 border-yellow-800';
+        if (bStatus === 'Checked In') statusBadgeClass = 'bg-blue-950 text-blue-300 border-blue-800';
+        if (bStatus === 'Cancelled') statusBadgeClass = 'bg-red-950 text-red-400 border-red-800';
+
+        tr.innerHTML = `
+          <td class="p-2.5 font-mono font-bold text-green-400">${bId}</td>
+          <td class="p-2.5 font-semibold text-white">${bName}${bPhone}</td>
+          <td class="p-2.5 text-gray-300">${bPlatform}${bGroup}</td>
+          <td class="p-2.5 text-gray-300">${bSlot}</td>
+          <td class="p-2.5 text-gray-300">${bDuration}</td>
+          <td class="p-2.5">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${statusBadgeClass}">${bStatus}</span>
+            ${actionBtn}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    // ----------------------------------------------------
+    // Rendering Logic
+    // ----------------------------------------------------
+    function renderFloorGrid() {
+      const container = document.getElementById('floorGridView');
+      container.innerHTML = '';
+      const now = Date.now();
+
+      stations.forEach(st => {
+        let remainingSeconds = 0;
+        if (st.endTime) {
+          remainingSeconds = Math.max(0, Math.floor((st.endTime - now) / 1000));
+        }
+
+        const isSelected = selectedStationId === st.id;
+        const formattedTime = formatSeconds(remainingSeconds);
+
+        let statusClass = 'status-available';
+        if (st.status === 'active') statusClass = 'status-active';
+        if (st.status === 'warning') statusClass = 'status-warning';
+        if (st.status === 'expired') statusClass = 'status-expired';
+        if (st.status === 'maintenance') statusClass = 'bg-gray-800 border-gray-600 text-gray-500';
+
+        const card = document.createElement('div');
+        card.className = `glass p-4 rounded-2xl border-2 cursor-pointer transition relative ${statusClass} ${isSelected ? 'ring-2 ring-white scale-105' : ''}`;
+        card.onclick = () => selectStation(st.id);
+
+        card.innerHTML = `
+          <div class="flex justify-between items-start">
+            <span class="text-[10px] font-bold uppercase tracking-widest text-gray-400">${st.type}</span>
+            <span class="w-2.5 h-2.5 rounded-full ${st.status === 'available' ? 'bg-emerald-400' : st.status === 'active' ? 'bg-blue-400' : st.status === 'warning' ? 'bg-yellow-400 animate-ping' : st.status === 'maintenance' ? 'bg-gray-500' : 'bg-red-500 animate-ping'}"></span>
+          </div>
+          <h4 class="text-base font-black text-white mt-1">${st.name}</h4>
+          <p class="text-[11px] text-gray-400 mt-1 truncate">${st.status === 'maintenance' ? 'MAINTENANCE' : (st.customer || 'Unassigned')}</p>
+          <div class="mt-3 flex justify-between items-center text-xs font-mono font-bold">
+            <span class="${st.status === 'expired' ? 'text-red-400' : st.status === 'warning' ? 'text-yellow-400' : 'text-gray-300'}">${st.status === 'available' ? '00:00:00' : formattedTime}</span>
+            <span class="text-[10px] uppercase ${st.status === 'available' ? 'text-emerald-400' : 'text-blue-400'}">${st.status}</span>
+          </div>
+        `;
+        container.appendChild(card);
+      });
+
+      calculateRevenueMetrics();
+      updateControlPanel();
+    }
+
+    function renderAdvanceBookings() {
+      const tbody = document.getElementById('advanceBookingTable');
+      if (!tbody) return;
+      tbody.innerHTML = '';
+
+      const searchInput = document.getElementById('bookingSearchInput');
+      const filterStatus = document.getElementById('bookingFilterStatus');
+      const searchVal = searchInput ? searchInput.value.toLowerCase().trim() : '';
+      const statusVal = filterStatus ? filterStatus.value : 'ALL';
+
+      const filtered = advanceBookings.filter(b => {
+        const bId = String(b.booking_id || b.id).toLowerCase();
+        const bName = String(b.customer_name || b.name || '').toLowerCase();
+        const bPhone = String(b.mobile || '').toLowerCase();
+        const bStatus = b.status || 'Pending Arrival';
+
+        const matchesSearch = !searchVal || bId.includes(searchVal) || bName.includes(searchVal) || bPhone.includes(searchVal);
+        const matchesStatus = statusVal === 'ALL' || bStatus === statusVal;
+
+        return matchesSearch && matchesStatus;
+      });
+
+      if (filtered.length === 0) {
+        tbody.innerHTML = `<tr><td colspan="6" class="p-4 text-center text-gray-500 italic">No matching reservations found.</td></tr>`;
+        return;
+      }
+
+      filtered.forEach(b => {
+        const tr = document.createElement('tr');
+        tr.className = 'hover:bg-gray-900/50 transition';
+
+        const bId = b.booking_id || b.id;
+        const bName = b.customer_name || b.name;
+        const bPhone = b.mobile ? ` (${b.mobile})` : '';
+        const bPlatform = b.platform || b.station_type;
+        const bGroup = b.group_quantity && b.group_quantity > 1 ? ` (x${b.group_quantity})` : '';
+        const bDateTime = b.booking_date ? `${b.booking_date} at ${b.time_slot || ''}` : (b.dateTime || '');
+        const bDuration = b.duration_hours ? `${b.duration_hours} Hour(s)` : (b.duration || '');
+        const bStatus = b.status || 'Pending Arrival';
+
+        const bNameEscaped = String(bName).replace(/'/g, "\\'");
+        let actionBtn = '';
+        if (bStatus === 'Pending Arrival' || bStatus === 'Confirmed' || bStatus === 'Upcoming' || bStatus === 'Locked') {
+          actionBtn = `
+            <button onclick="checkInBooking('${bId}')" class="ml-2 px-2.5 py-1 rounded-xl bg-gradient-to-r from-green-400 to-emerald-500 text-black font-extrabold text-[11px] shadow hover:scale-105 transition"><i class="fa-solid fa-check mr-1"></i> Confirm & Assign</button>
+            <button onclick="openCancelBookingModal('${bId}', '${bNameEscaped}')" class="ml-1.5 px-2 py-1 rounded-xl bg-red-950/60 hover:bg-red-900/80 text-red-400 border border-red-800/60 font-bold text-[11px] shadow transition"><i class="fa-solid fa-xmark mr-1"></i> Cancel</button>
+          `;
+        }
+
+        let statusBadgeClass = 'bg-purple-950 text-purple-300 border-purple-800';
+        if (bStatus === 'Pending Arrival') statusBadgeClass = 'bg-yellow-950 text-yellow-300 border-yellow-800';
+        if (bStatus === 'Checked In') statusBadgeClass = 'bg-blue-950 text-blue-300 border-blue-800';
+        if (bStatus === 'Cancelled') statusBadgeClass = 'bg-red-950 text-red-400 border-red-800';
+
+        tr.innerHTML = `
+          <td class="p-3 font-mono font-bold text-green-400">${bId}</td>
+          <td class="p-3 font-semibold text-white">${bName}${bPhone}</td>
+          <td class="p-3 text-gray-300">${bPlatform}${bGroup}</td>
+          <td class="p-3 text-gray-300">${bDateTime}</td>
+          <td class="p-3 text-gray-300">${bDuration}</td>
+          <td class="p-3">
+            <span class="px-2 py-0.5 rounded text-[10px] font-bold border ${statusBadgeClass}">${bStatus}</span>
+            ${actionBtn}
+          </td>
+        `;
+        tbody.appendChild(tr);
+      });
+    }
+
+    function checkInBooking(bookingId) {
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('station:checkin_booking', { bookingId });
+      } else {
+        fetch(`/api/bookings/${bookingId}/checkin`, { method: 'POST' })
+          .then(r => r.json())
+          .then(res => {
+            if (res.error) alert(res.error);
+          });
+      }
+    }
+
+    function selectStation(id) {
+      selectedStationId = id;
+      renderFloorGrid();
+    }
+
+    function updateControlPanel() {
+      const st = stations.find(s => s.id === selectedStationId);
+
+      if (!st) {
+        document.getElementById('controlStationTitle').innerText = 'Select a Station';
+        document.getElementById('controlStationType').innerText = 'DESK ERP';
+        document.getElementById('controlStationBadge').innerText = 'IDLE';
+        document.getElementById('controlCustName').innerText = '—';
+        document.getElementById('controlTimeRemaining').innerText = '00:00:00';
+        document.getElementById('controlSessionRate').innerText = '₹0';
+        document.getElementById('btnExtend').disabled = true;
+        document.getElementById('btnCancel').disabled = true;
+        document.getElementById('btnComplete').disabled = true;
+        renderTabItems([]);
+        return;
+      }
+
+      const now = Date.now();
+      const remainingSeconds = st.endTime ? Math.max(0, Math.floor((st.endTime - now) / 1000)) : 0;
+
+      document.getElementById('controlStationTitle').innerText = st.name;
+      document.getElementById('controlStationType').innerText = st.type;
+      document.getElementById('controlStationBadge').innerText = st.status.toUpperCase();
+      document.getElementById('controlCustName').innerText = st.customer || 'Unassigned';
+      document.getElementById('controlTimeRemaining').innerText = st.status === 'available' ? '00:00:00' : formatSeconds(remainingSeconds);
+
+      const timeFee = (rates[st.type] || 100) * (st.durationHrs || 0);
+      document.getElementById('controlSessionRate').innerText = `₹${timeFee}`;
+
+      const isLive = st.status !== 'available';
+      document.getElementById('btnExtend').disabled = !isLive;
+      document.getElementById('btnCancel').disabled = !isLive;
+      document.getElementById('btnComplete').disabled = !isLive;
+
+      renderTabItems(st.tab, timeFee);
+    }
+
+    function renderTabItems(tab, timeFee = 0) {
+      const list = document.getElementById('tabItemList');
+      list.innerHTML = '';
+      let snackTotal = 0;
+
+      if (!tab || tab.length === 0) {
+        list.innerHTML = `<p class="text-gray-500 italic text-[11px]">No snacks attached to session tab.</p>`;
+      } else {
+        tab.forEach((item) => {
+          snackTotal += item.price;
+          const row = document.createElement('div');
+          row.className = 'flex justify-between items-center bg-gray-900/60 px-2 py-1 rounded border border-gray-800';
+          row.innerHTML = `
+            <span class="text-gray-300 text-[11px]">${item.name}</span>
+            <span class="text-green-400 font-bold text-[11px]">₹${item.price}</span>
+          `;
+          list.appendChild(row);
+        });
+      }
+
+      document.getElementById('tabTotalAmount').innerText = `₹${timeFee + snackTotal}`;
+    }
+
+    // ----------------------------------------------------
+    // Admin Logic
+    // ----------------------------------------------------
+    function updateHourlyRate(platform) {
+      const rateInput = document.getElementById(`newRate${platform}`);
+      const newRate = parseInt(rateInput.value);
+      if (isNaN(newRate)) return;
+
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('rates:update', { platform, rate: newRate });
+      } else {
+        fetch('/api/rates', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ platform, rate: newRate })
+        });
+      }
+      rateInput.value = '';
+    }
+
+    function addNewStation() {
+      const type = document.getElementById('newStationType').value;
+      const name = document.getElementById('newStationName').value.trim();
+      if (!name) return;
+
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('station:add_new', { type, name });
+      }
+      document.getElementById('newStationName').value = '';
+    }
+
+    function toggleMaintenance() {
+      if (!selectedStationId) return alert('Select a station first!');
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('station:toggle_maintenance', { stationId: selectedStationId });
+      }
+    }
+
+    function calculateRevenueMetrics() {
+      let activeIncome = 0;
+      let posRevenue = 0;
+
+      stations.forEach(st => {
+        if (st.status === 'active' || st.status === 'warning' || st.status === 'expired') {
+          activeIncome += (rates[st.type] || 100) * (st.durationHrs || 0);
+        }
+        if (st.tab) {
+          posRevenue += st.tab.reduce((sum, item) => sum + item.price, 0);
+        }
+      });
+
+      document.getElementById('activeIncome').innerText = `₹${activeIncome}`;
+      document.getElementById('posRevenue').innerText = `₹${posRevenue}`;
+    }
+
+    // ----------------------------------------------------
+    // Actions: Cancel, Extend, Complete, POS Add
+    // ----------------------------------------------------
+    function extendSession() {
+      if (!selectedStationId) return;
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('station:extend', { stationId: selectedStationId });
+      }
+    }
+
+    function cancelSession() {
+      const st = stations.find(s => s.id === selectedStationId);
+      if (!st || st.status === 'available') return;
+
+      if (confirm(`Are you sure you want to CANCEL the active session on ${st.name}?`)) {
+        if (typeof socket !== 'undefined' && socket) {
+          socket.emit('station:cancel', { stationId: selectedStationId });
+        }
+      }
+    }
+
+    function completeSession() {
+      const st = stations.find(s => s.id === selectedStationId);
+      if (!st || st.status === 'available') return;
+
+      const snackTotal = (st.tab || []).reduce((sum, i) => sum + i.price, 0);
+      const timeFee = (rates[st.type] || 100) * (st.durationHrs || 0);
+      const grandTotal = timeFee + snackTotal;
+
+      alert(`SESSION BILL GENERATED\n\nStation: ${st.name}\nCustomer: ${st.customer}\nTime Charge: ₹${timeFee}\nSnacks Charge: ₹${snackTotal}\n--------------------\nTotal Collected: ₹${grandTotal}`);
+
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('station:complete', { stationId: selectedStationId });
+      }
+    }
+
+    function addSnackToTab(name, price) {
+      const st = stations.find(s => s.id === selectedStationId);
+      if (!st || st.status === 'available') {
+        alert('Please select an ACTIVE station to attach snack billing!');
+        return;
+      }
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('station:add_snack', { stationId: selectedStationId, name, price });
+      }
+    }
+
+    // ----------------------------------------------------
+    // 1-Tap Walk-In Entry Logic
+    // ----------------------------------------------------
+    function openWalkInModal() { document.getElementById('walkInModal').classList.remove('hidden'); }
+    function closeWalkInModal() { document.getElementById('walkInModal').classList.add('hidden'); }
+
+    function submitWalkIn(e) {
+      e.preventDefault();
+      const name = document.getElementById('walkInName').value.trim();
+      const type = document.getElementById('walkInPlatform').value;
+      const duration = parseInt(document.getElementById('walkInDuration').value);
+      const qty = parseInt(document.getElementById('walkInGroupQty').value);
+
+      if (typeof socket !== 'undefined' && socket) {
+        socket.emit('station:walkin', { customerName: name, platform: type, durationHours: duration, groupQuantity: qty });
+      }
+      closeWalkInModal();
+      document.getElementById('walkInName').value = '';
+    }
+
+    // ----------------------------------------------------
+    // Utility Helpers
+    // ----------------------------------------------------
+    function formatSeconds(sec) {
+      const h = Math.floor(sec / 3600);
+      const m = Math.floor((sec % 3600) / 60);
+      const s = sec % 60;
+      return `${String(h).padStart(2,'0')}:${String(m).padStart(2,'0')}:${String(s).padStart(2,'0')}`;
+    }
+
+    function showNotification(msg) {
+      const toast = document.createElement('div');
+      toast.className = 'glass px-4 py-3 rounded-xl border border-green-500/40 text-xs font-bold text-white shadow-xl flex items-center gap-2 animate-bounce';
+      toast.innerHTML = `<i class="fa-solid fa-bell text-green-400"></i> ${msg}`;
+      const container = document.getElementById('toastContainer');
+      container.appendChild(toast);
+      setTimeout(() => toast.remove(), 4000);
+    }
+
+    function switchView(view) {
+      const isFloor = view === 'floor';
+      document.getElementById('floorGridView').classList.toggle('hidden', !isFloor);
+      document.getElementById('floorControls').classList.toggle('hidden', !isFloor);
+      document.getElementById('calendarView').classList.toggle('hidden', isFloor);
+
+      document.getElementById('btnViewFloor').className = `px-4 py-1.5 rounded-lg text-xs font-bold ${isFloor ? 'bg-green-500 text-black shadow' : 'text-gray-400 hover:text-white transition'}`;
+      document.getElementById('btnViewCalendar').className = `px-4 py-1.5 rounded-lg text-xs font-bold ${!isFloor ? 'bg-green-500 text-black shadow' : 'text-gray-400 hover:text-white transition'}`;
+
+      if (!isFloor) renderAdvanceBookings();
+    }
+
+    // Timer Loop Refresh
+    setInterval(renderFloorGrid, 1000);
+
+    // Fetch Initial State via REST if socket not yet connected
+    fetch('/api/stations').then(r => r.json()).then(data => { if (data) stations = data; renderFloorGrid(); });
+    fetch('/api/bookings').then(r => r.json()).then(data => { if (data) advanceBookings = data; renderAdvanceBookings(); });
+    fetch('/api/rates').then(r => r.json()).then(data => { if (data) Object.assign(rates, data); });
+    fetch('/api/revenue/analytics').then(r => r.json()).then(data => { if (data) updateRevenueAnalyticsUI(data); });
+  </script>
+</body>
+</html>
